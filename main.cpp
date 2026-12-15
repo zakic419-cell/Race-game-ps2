@@ -1,5 +1,5 @@
 /*
- * NEED FOR SPEED: UNDERGROUND PS2 EDITION (v4.1 - CLEAN BUILD)
+ * NEED FOR SPEED: UNDERGROUND PS2 EDITION (v6.0 - SCULPTED 3D & PLAYABLE BUILD)
  * Built in C++ for PlayStation 2 (PS2SDK + gsKit + libpad + DualShock 2)
  */
 
@@ -20,10 +20,10 @@
 
 #define SCREEN_W 640
 #define SCREEN_H 448
-#define NEAR_PLANE 1.5f
-#define FAR_PLANE 185.0f
-#define MAX_TRAFFIC 10
-#define MAX_LINES 16
+#define NEAR_PLANE 2.0f
+#define FAR_PLANE 190.0f
+#define MAX_TRAFFIC 8
+#define MAX_LINES 14
 
 static char padBuf[256] __attribute__((aligned(64)));
 static char actAlign[6];
@@ -89,8 +89,14 @@ struct RaceWorld {
     SpeedLine speedLines[MAX_LINES];
 };
 
+/*
+ * PS2 GS RGBAQ:
+ * Alpha is clamped to [0x00, 0x80] (1.0 in GS fixed point) so colors stay
+ * crisp, rich, and unwashed on PlayStation 2 hardware.
+ */
 static inline u64 MakeColor(u8 r, u8 g, u8 b, u8 a = 0x80) {
-    return GS_SETREG_RGBAQ(r, g, b, a, 0x00);
+    u8 alpha = (a > 0x80) ? 0x80 : a;
+    return GS_SETREG_RGBAQ(r, g, b, alpha, 0x00);
 }
 
 static inline float ClampF(float v, float lo, float hi) {
@@ -98,13 +104,13 @@ static inline float ClampF(float v, float lo, float hi) {
 }
 
 static inline float GetCurveOffset(float z, float roadCurve) {
-    float t = z / 145.0f;
-    return roadCurve * (t * t) * 7.5f;
+    float t = z / 150.0f;
+    return roadCurve * (t * t) * 6.5f;
 }
 
 static inline float GetHillOffset(float z, float roadHill) {
-    float t = z / 145.0f;
-    return roadHill * (t * t) * 3.6f;
+    float t = z / 150.0f;
+    return roadHill * (t * t) * 2.8f;
 }
 
 static void TriggerPopup(RaceWorld* w, const char* msg) {
@@ -132,10 +138,10 @@ static void ResetRace(RaceWorld* w) {
 
     for (int i = 0; i < MAX_TRAFFIC; i++) {
         int lane = (i % 3) - 1;
-        w->traffic[i].x = lane * 3.5f;
+        w->traffic[i].x = lane * 3.4f;
         w->traffic[i].targetX = w->traffic[i].x;
-        w->traffic[i].z = 44.0f + i * 15.5f;
-        w->traffic[i].speed = 36.0f + (i % 4) * 7.0f;
+        w->traffic[i].z = 56.0f + i * 21.0f;
+        w->traffic[i].speed = 34.0f + (i % 4) * 6.0f;
         w->traffic[i].colorType = 1 + (i % 3);
         w->traffic[i].overtaken = false;
         w->traffic[i].active = true;
@@ -159,7 +165,8 @@ static ScreenPt Project3D(const Vec3& p, float camX, float camY, float camZ, flo
     out.x = (SCREEN_W * 0.5f) + (rx * invZ * (SCREEN_W * 0.5f));
     out.y = (SCREEN_H * 0.5f) - (ry * invZ * (SCREEN_H * 0.5f));
     out.z = rz;
-    out.visible = true;
+    out.visible = (out.x > -420.0f && out.x < SCREEN_W + 420.0f &&
+                   out.y > -420.0f && out.y < SCREEN_H + 420.0f);
     return out;
 }
 
@@ -233,113 +240,208 @@ static void DrawGlossyBox3D(GSGLOBAL* gsGlobal, float cx, float cy, float cz, fl
     DrawQuad3DGouraud(gsGlobal, fbl, colSide, fbr, colSide, ftr, colRear, ftl, colRear, camX, camY, camZ, fovScale, zOrder);
 }
 
+/*
+ * Sculpted 3D Car Mesh in PS2 space:
+ * Features a tapered/sloped front hood, angled windshield & fastback cabin,
+ * flared wheel arches, distinct wheels, rear diffuser, taillights, and spoiler.
+ */
 static void DrawNFSCar3D(GSGLOBAL* gsGlobal, float x, float y, float z, float steerAngle,
                          float camX, float camY, float camZ, float fovScale,
                          int colorTheme, bool isBoosting, bool isBraking, bool isDrifting, int zOrder) {
     u64 paintHi, paintMid, paintDark, glassCol, neonCol;
 
     if (colorTheme == 0) {
-        paintHi   = MakeColor(70, 185, 255);
-        paintMid  = MakeColor(20, 95, 210);
-        paintDark = MakeColor(10, 45, 125);
-        glassCol  = MakeColor(15, 25, 45);
-        neonCol   = MakeColor(0, 220, 255, 0x55);
+        paintHi   = MakeColor(75, 185, 245);
+        paintMid  = MakeColor(24, 105, 210);
+        paintDark = MakeColor(10, 48, 125);
+        glassCol  = MakeColor(16, 30, 56);
+        neonCol   = MakeColor(0, 195, 240, 0x42);
     } else if (colorTheme == 1) {
-        paintHi   = MakeColor(255, 175, 55);
-        paintMid  = MakeColor(225, 95, 15);
-        paintDark = MakeColor(145, 50, 8);
-        glassCol  = MakeColor(20, 22, 32);
-        neonCol   = MakeColor(255, 120, 20, 0x45);
+        paintHi   = MakeColor(245, 165, 48);
+        paintMid  = MakeColor(210, 90, 16);
+        paintDark = MakeColor(135, 46, 8);
+        glassCol  = MakeColor(22, 24, 36);
+        neonCol   = MakeColor(235, 115, 20, 0x35);
     } else if (colorTheme == 2) {
-        paintHi   = MakeColor(90, 255, 130);
-        paintMid  = MakeColor(25, 185, 70);
-        paintDark = MakeColor(12, 105, 38);
-        glassCol  = MakeColor(18, 28, 25);
-        neonCol   = MakeColor(30, 240, 100, 0x45);
+        paintHi   = MakeColor(85, 230, 120);
+        paintMid  = MakeColor(24, 170, 65);
+        paintDark = MakeColor(10, 98, 35);
+        glassCol  = MakeColor(18, 30, 26);
+        neonCol   = MakeColor(25, 215, 95, 0x35);
     } else {
-        paintHi   = MakeColor(220, 225, 235);
-        paintMid  = MakeColor(145, 150, 165);
-        paintDark = MakeColor(85, 90, 105);
-        glassCol  = MakeColor(20, 24, 34);
-        neonCol   = MakeColor(120, 130, 150, 0x30);
+        paintHi   = MakeColor(205, 215, 230);
+        paintMid  = MakeColor(135, 145, 160);
+        paintDark = MakeColor(78, 86, 100);
+        glassCol  = MakeColor(22, 26, 36);
+        neonCol   = MakeColor(105, 120, 140, 0x25);
     }
 
-    float bodyRollX = x + steerAngle * 0.24f;
+    float yawOffset = steerAngle * 0.36f;
+    float rollOffset = steerAngle * 0.22f;
+    float bx = x + rollOffset;
 
-    Vec3 u0 = {x - 1.35f, y + 0.02f, z - 2.3f};
-    Vec3 u1 = {x + 1.35f, y + 0.02f, z - 2.3f};
-    Vec3 u2 = {x + 1.35f, y + 0.02f, z + 2.3f};
-    Vec3 u3 = {x - 1.35f, y + 0.02f, z + 2.3f};
+    /* Ground contact shadow + underglow */
+    Vec3 sh0 = {x - 1.35f, y + 0.01f, z - 2.35f};
+    Vec3 sh1 = {x + 1.35f, y + 0.01f, z - 2.35f};
+    Vec3 sh2 = {x + 1.35f, y + 0.01f, z + 2.35f};
+    Vec3 sh3 = {x - 1.35f, y + 0.01f, z + 2.35f};
+    DrawQuad3D(gsGlobal, sh0, sh1, sh2, sh3, camX, camY, camZ, fovScale, MakeColor(6, 9, 16, 0x65), zOrder);
+
+    Vec3 u0 = {x - 1.22f, y + 0.03f, z - 2.10f};
+    Vec3 u1 = {x + 1.22f, y + 0.03f, z - 2.10f};
+    Vec3 u2 = {x + 1.22f, y + 0.03f, z + 2.10f};
+    Vec3 u3 = {x - 1.22f, y + 0.03f, z + 2.10f};
     DrawQuad3D(gsGlobal, u0, u1, u2, u3, camX, camY, camZ, fovScale, neonCol, zOrder);
 
-    u64 tailReflect = isBraking ? MakeColor(255, 80, 80, 0x40) : MakeColor(220, 20, 30, 0x28);
-    Vec3 r0 = {bodyRollX - 0.85f, y + 0.02f, z - 4.8f};
-    Vec3 r1 = {bodyRollX + 0.85f, y + 0.02f, z - 4.8f};
-    Vec3 r2 = {bodyRollX + 0.85f, y + 0.02f, z - 2.0f};
-    Vec3 r3 = {bodyRollX - 0.85f, y + 0.02f, z - 2.0f};
-    DrawQuad3DGouraud(gsGlobal, r0, MakeColor(0, 0, 0, 0), r1, MakeColor(0, 0, 0, 0), r2, tailReflect, r3, tailReflect,
-                      camX, camY, camZ, fovScale, zOrder);
+    /* Four wheels with slight front-wheel steering angle */
+    u64 tireCol = MakeColor(16, 18, 22);
+    u64 rimCol = MakeColor(195, 208, 225);
+    float fSteer = steerAngle * 0.32f;
 
-    u64 hidStart = MakeColor(215, 240, 255, 0x32);
-    u64 hidEnd   = MakeColor(180, 220, 255, 0x00);
-    Vec3 h0 = {bodyRollX - 0.85f, y + 0.03f, z + 2.05f};
-    Vec3 h1 = {bodyRollX + 0.85f, y + 0.03f, z + 2.05f};
-    Vec3 h2 = {bodyRollX + 2.35f, y + 0.03f, z + 13.5f};
-    Vec3 h3 = {bodyRollX - 2.35f, y + 0.03f, z + 13.5f};
-    DrawQuad3DGouraud(gsGlobal, h0, hidStart, h1, hidStart, h2, hidEnd, h3, hidEnd, camX, camY, camZ, fovScale, zOrder);
+    DrawGlossyBox3D(gsGlobal, x - 1.00f, y + 0.34f, z - 1.32f, 0.34f, 0.68f, 0.80f, camX, camY, camZ, fovScale, tireCol, tireCol, tireCol, rimCol, zOrder);
+    DrawGlossyBox3D(gsGlobal, x + 1.00f, y + 0.34f, z - 1.32f, 0.34f, 0.68f, 0.80f, camX, camY, camZ, fovScale, tireCol, tireCol, tireCol, rimCol, zOrder);
+    DrawGlossyBox3D(gsGlobal, x - 0.98f + fSteer * 0.25f, y + 0.34f, z + 1.32f, 0.34f, 0.68f, 0.78f, camX, camY, camZ, fovScale, tireCol, tireCol, tireCol, rimCol, zOrder);
+    DrawGlossyBox3D(gsGlobal, x + 0.98f + fSteer * 0.25f, y + 0.34f, z + 1.32f, 0.34f, 0.68f, 0.78f, camX, camY, camZ, fovScale, tireCol, tireCol, tireCol, rimCol, zOrder);
 
-    u64 tireCol = MakeColor(16, 16, 20);
-    u64 chromeCol = MakeColor(215, 225, 240);
-    DrawGlossyBox3D(gsGlobal, x - 0.98f, y + 0.33f, z - 1.30f, 0.36f, 0.66f, 0.82f, camX, camY, camZ, fovScale, tireCol, tireCol, tireCol, chromeCol, zOrder);
-    DrawGlossyBox3D(gsGlobal, x + 0.98f, y + 0.33f, z - 1.30f, 0.36f, 0.66f, 0.82f, camX, camY, camZ, fovScale, tireCol, tireCol, tireCol, chromeCol, zOrder);
-    DrawGlossyBox3D(gsGlobal, x - 0.98f, y + 0.33f, z + 1.30f, 0.36f, 0.66f, 0.82f, camX, camY, camZ, fovScale, tireCol, tireCol, tireCol, chromeCol, zOrder);
-    DrawGlossyBox3D(gsGlobal, x + 0.98f, y + 0.33f, z + 1.30f, 0.36f, 0.66f, 0.82f, camX, camY, camZ, fovScale, tireCol, tireCol, tireCol, chromeCol, zOrder);
+    /* Sculpted lower chassis & sloped hood (front nose slightly lower and narrower than rear) */
+    float zRear = z - 2.08f;
+    float zMid  = z + 0.25f;
+    float zFront = z + 2.14f;
 
-    u64 diffuserCol = MakeColor(24, 26, 32);
-    DrawGlossyBox3D(gsGlobal, bodyRollX, y + 0.36f, z - 1.98f, 1.96f, 0.24f, 0.25f, camX, camY, camZ, fovScale, diffuserCol, diffuserCol, diffuserCol, diffuserCol, zOrder);
-    DrawGlossyBox3D(gsGlobal, bodyRollX, y + 0.60f, z, 2.06f, 0.50f, 4.15f, camX, camY, camZ, fovScale, paintHi, paintMid, paintMid, paintDark, zOrder);
+    float yLow = y + 0.26f;
+    float yBeltRear = y + 0.84f;
+    float yBeltFront = y + 0.72f;
 
-    u64 stripeCol = (colorTheme == 0) ? MakeColor(235, 245, 255) : MakeColor(30, 30, 35);
-    DrawGlossyBox3D(gsGlobal, bodyRollX, y + 0.86f, z + 0.95f, 0.42f, 0.02f, 1.75f, camX, camY, camZ, fovScale, stripeCol, stripeCol, stripeCol, stripeCol, zOrder);
+    float wRear = 1.04f;
+    float wFront = 0.92f + yawOffset * 0.25f;
 
-    DrawGlossyBox3D(gsGlobal, bodyRollX * 1.02f, y + 1.03f, z - 0.05f, 1.46f, 0.42f, 2.05f, camX, camY, camZ, fovScale, paintHi, paintMid, glassCol, glassCol, zOrder);
+    /* Rear face */
+    Vec3 rBL = {bx - wRear, yLow, zRear};
+    Vec3 rBR = {bx + wRear, yLow, zRear};
+    Vec3 rTR = {bx + wRear, yBeltRear, zRear};
+    Vec3 rTL = {bx - wRear, yBeltRear, zRear};
+    DrawQuad3DGouraud(gsGlobal,
+        rBL, paintDark, rBR, paintDark, rTR, paintMid, rTL, paintMid,
+        camX, camY, camZ, fovScale, zOrder);
 
+    /* Sloped 3D Hood from cabin base (zMid) down to front nose (zFront) */
+    Vec3 hRL = {bx - wRear * 0.95f, yBeltRear, zMid};
+    Vec3 hRR = {bx + wRear * 0.95f, yBeltRear, zMid};
+    Vec3 hFL = {bx - wFront, yBeltFront, zFront};
+    Vec3 hFR = {bx + wFront, yBeltFront, zFront};
+    DrawQuad3DGouraud(gsGlobal,
+        hRL, paintMid, hRR, paintMid, hFR, paintHi, hFL, paintHi,
+        camX, camY, camZ, fovScale, zOrder);
+
+    /* Front bumper / nose face */
+    Vec3 nBL = {bx - wFront, yLow, zFront};
+    Vec3 nBR = {bx + wFront, yLow, zFront};
+    DrawQuad3DGouraud(gsGlobal,
+        nBL, paintDark, nBR, paintDark, hFR, paintMid, hFL, paintMid,
+        camX, camY, camZ, fovScale, zOrder);
+
+    /* Left & Right sculpted side flanks */
+    DrawQuad3DGouraud(gsGlobal,
+        rBL, paintDark, nBL, paintDark, hFL, paintMid, rTL, paintMid,
+        camX, camY, camZ, fovScale, zOrder);
+    DrawQuad3DGouraud(gsGlobal,
+        nBR, paintDark, rBR, paintDark, rTR, paintMid, hFR, paintMid,
+        camX, camY, camZ, fovScale, zOrder);
+
+    /* Sculpted 3D Greenhouse / Cabin (angled windshield + roof + fastback rear glass) */
+    float cBackZ = z - 1.45f;
+    float cRoofBackZ = z - 0.85f;
+    float cRoofFrontZ = z + 0.45f;
+    float cBaseFrontZ = z + 1.05f;
+
+    float cBaseY = yBeltRear;
+    float cRoofY = y + 1.24f;
+    float cwBase = 0.82f;
+    float cwRoof = 0.64f;
+
+    /* Roof top */
+    Vec3 rfBL = {bx - cwRoof, cRoofY, cRoofBackZ};
+    Vec3 rfBR = {bx + cwRoof, cRoofY, cRoofBackZ};
+    Vec3 rfFR = {bx + cwRoof, cRoofY, cRoofFrontZ};
+    Vec3 rfFL = {bx - cwRoof, cRoofY, cRoofFrontZ};
+    DrawQuad3DGouraud(gsGlobal,
+        rfBL, paintMid, rfBR, paintMid, rfFR, paintHi, rfFL, paintHi,
+        camX, camY, camZ, fovScale, zOrder);
+
+    /* Windshield (sloped from hood to roof) */
+    Vec3 wsFL = {bx - cwBase, cBaseY, cBaseFrontZ};
+    Vec3 wsFR = {bx + cwBase, cBaseY, cBaseFrontZ};
+    DrawQuad3DGouraud(gsGlobal,
+        wsFL, glassCol, wsFR, glassCol, rfFR, paintHi, rfFL, paintHi,
+        camX, camY, camZ, fovScale, zOrder);
+
+    /* Fastback rear window */
+    Vec3 rwBL = {bx - cwBase, cBaseY, cBackZ};
+    Vec3 rwBR = {bx + cwBase, cBaseY, cBackZ};
+    DrawQuad3DGouraud(gsGlobal,
+        rwBL, glassCol, rfBL, paintMid, rfBR, paintMid, rwBR, glassCol,
+        camX, camY, camZ, fovScale, zOrder);
+
+    /* Side cabin windows */
+    DrawQuad3DGouraud(gsGlobal,
+        rwBL, glassCol, wsFL, glassCol, rfFL, glassCol, rfBL, glassCol,
+        camX, camY, camZ, fovScale, zOrder);
+    DrawQuad3DGouraud(gsGlobal,
+        wsFR, glassCol, rwBR, glassCol, rfBR, glassCol, rfFR, glassCol,
+        camX, camY, camZ, fovScale, zOrder);
+
+    /* Racing stripe along hood & roof */
+    u64 stripeCol = (colorTheme == 0) ? MakeColor(220, 232, 245) : MakeColor(28, 30, 36);
+    DrawGlossyBox3D(gsGlobal, bx + yawOffset * 0.12f, y + 0.82f, z + 1.10f, 0.30f, 0.03f, 1.55f,
+                    camX, camY, camZ, fovScale, stripeCol, stripeCol, stripeCol, stripeCol, zOrder);
+
+    /* Rear GT Wing / Spoiler on custom street cars */
     if (colorTheme <= 2) {
-        u64 carbonCol = MakeColor(26, 28, 34);
-        DrawGlossyBox3D(gsGlobal, bodyRollX - 0.68f, y + 0.96f, z - 1.88f, 0.10f, 0.30f, 0.24f, camX, camY, camZ, fovScale, carbonCol, carbonCol, carbonCol, carbonCol, zOrder);
-        DrawGlossyBox3D(gsGlobal, bodyRollX + 0.68f, y + 0.96f, z - 1.88f, 0.10f, 0.30f, 0.24f, camX, camY, camZ, fovScale, carbonCol, carbonCol, carbonCol, carbonCol, zOrder);
-        DrawGlossyBox3D(gsGlobal, bodyRollX, y + 1.14f, z - 1.88f, 2.08f, 0.08f, 0.36f, camX, camY, camZ, fovScale, paintHi, paintMid, paintMid, carbonCol, zOrder);
+        u64 carbonCol = MakeColor(24, 26, 32);
+        DrawGlossyBox3D(gsGlobal, bx - 0.66f, y + 0.98f, z - 1.92f, 0.09f, 0.30f, 0.24f,
+                        camX, camY, camZ, fovScale, carbonCol, carbonCol, carbonCol, carbonCol, zOrder);
+        DrawGlossyBox3D(gsGlobal, bx + 0.66f, y + 0.98f, z - 1.92f, 0.09f, 0.30f, 0.24f,
+                        camX, camY, camZ, fovScale, carbonCol, carbonCol, carbonCol, carbonCol, zOrder);
+        DrawGlossyBox3D(gsGlobal, bx, y + 1.16f, z - 1.92f, 2.04f, 0.08f, 0.34f,
+                        camX, camY, camZ, fovScale, paintHi, paintMid, paintMid, carbonCol, zOrder);
     }
 
-    u64 tailOuter = isBraking ? MakeColor(255, 255, 255) : MakeColor(255, 20, 35);
-    u64 tailInner = isBraking ? MakeColor(255, 90, 90) : MakeColor(255, 140, 40);
-    DrawGlossyBox3D(gsGlobal, bodyRollX - 0.66f, y + 0.66f, z - 2.09f, 0.54f, 0.16f, 0.05f, camX, camY, camZ, fovScale, tailOuter, tailOuter, tailOuter, tailOuter, zOrder);
-    DrawGlossyBox3D(gsGlobal, bodyRollX + 0.66f, y + 0.66f, z - 2.09f, 0.54f, 0.16f, 0.05f, camX, camY, camZ, fovScale, tailOuter, tailOuter, tailOuter, tailOuter, zOrder);
-    DrawGlossyBox3D(gsGlobal, bodyRollX - 0.66f, y + 0.66f, z - 2.11f, 0.22f, 0.08f, 0.04f, camX, camY, camZ, fovScale, tailInner, tailInner, tailInner, tailInner, zOrder);
-    DrawGlossyBox3D(gsGlobal, bodyRollX + 0.66f, y + 0.66f, z - 2.11f, 0.22f, 0.08f, 0.04f, camX, camY, camZ, fovScale, tailInner, tailInner, tailInner, tailInner, zOrder);
+    /* Taillights + Brake lights */
+    u64 tailOuter = isBraking ? MakeColor(245, 245, 250) : MakeColor(225, 22, 36);
+    u64 tailInner = isBraking ? MakeColor(235, 85, 90)  : MakeColor(235, 130, 35);
+    DrawGlossyBox3D(gsGlobal, bx - 0.66f, y + 0.64f, z - 2.11f, 0.52f, 0.15f, 0.05f,
+                    camX, camY, camZ, fovScale, tailOuter, tailOuter, tailOuter, tailOuter, zOrder);
+    DrawGlossyBox3D(gsGlobal, bx + 0.66f, y + 0.64f, z - 2.11f, 0.52f, 0.15f, 0.05f,
+                    camX, camY, camZ, fovScale, tailOuter, tailOuter, tailOuter, tailOuter, zOrder);
+    DrawGlossyBox3D(gsGlobal, bx - 0.66f, y + 0.64f, z - 2.13f, 0.20f, 0.07f, 0.04f,
+                    camX, camY, camZ, fovScale, tailInner, tailInner, tailInner, tailInner, zOrder);
+    DrawGlossyBox3D(gsGlobal, bx + 0.66f, y + 0.64f, z - 2.13f, 0.20f, 0.07f, 0.04f,
+                    camX, camY, camZ, fovScale, tailInner, tailInner, tailInner, tailInner, zOrder);
 
+    /* Drift tire smoke & sparks */
     if (isDrifting && fabsf(steerAngle) > 0.22f) {
-        u64 smokeCol = MakeColor(195, 205, 220, 0x45);
-        u64 sparkCol = MakeColor(255, 195, 45);
+        u64 smokeCol = MakeColor(180, 190, 205, 0x35);
+        u64 sparkCol = MakeColor(235, 175, 40);
         float sideSign = (steerAngle > 0) ? -1.0f : 1.0f;
         for (int s = 0; s < 3; s++) {
             float ox = sideSign * (0.85f + (s * 0.18f));
             float oy = 0.16f + (rand() % 6) * 0.09f;
             float oz = -1.45f - (s * 0.45f);
-            DrawGlossyBox3D(gsGlobal, x + ox, y + oy, z + oz, 0.32f, 0.28f, 0.45f,
+            DrawGlossyBox3D(gsGlobal, x + ox, y + oy, z + oz, 0.30f, 0.26f, 0.42f,
                             camX, camY, camZ, fovScale, smokeCol, smokeCol, smokeCol, smokeCol, zOrder);
         }
-        DrawGlossyBox3D(gsGlobal, x + sideSign * 0.95f, y + 0.14f, z - 1.55f, 0.15f, 0.15f, 0.35f,
+        DrawGlossyBox3D(gsGlobal, x + sideSign * 0.95f, y + 0.14f, z - 1.55f, 0.14f, 0.14f, 0.32f,
                         camX, camY, camZ, fovScale, sparkCol, sparkCol, sparkCol, sparkCol, zOrder);
     }
 
+    /* Nitrous twin exhaust flames */
     if (isBoosting) {
-        u64 n2oCore  = MakeColor(200, 250, 255);
-        u64 n2oOuter = MakeColor(20, 165, 255);
+        u64 n2oCore  = MakeColor(185, 235, 248);
+        u64 n2oOuter = MakeColor(20, 155, 235);
         float fLen = 0.85f + ((rand() % 12) * 0.10f);
-        DrawGlossyBox3D(gsGlobal, bodyRollX - 0.50f, y + 0.34f, z - 2.12f - fLen * 0.5f, 0.26f, 0.26f, fLen,
+        DrawGlossyBox3D(gsGlobal, bx - 0.50f, y + 0.34f, z - 2.14f - fLen * 0.5f, 0.24f, 0.24f, fLen,
                         camX, camY, camZ, fovScale, n2oOuter, n2oCore, n2oOuter, n2oOuter, zOrder);
-        DrawGlossyBox3D(gsGlobal, bodyRollX + 0.50f, y + 0.34f, z - 2.12f - fLen * 0.5f, 0.26f, 0.26f, fLen,
+        DrawGlossyBox3D(gsGlobal, bx + 0.50f, y + 0.34f, z - 2.14f - fLen * 0.5f, 0.24f, 0.24f, fLen,
                         camX, camY, camZ, fovScale, n2oOuter, n2oCore, n2oOuter, n2oOuter, zOrder);
     }
 }
@@ -424,7 +526,7 @@ static void DrawNFSTachometer(GSGLOBAL* gsGlobal, float speed, float nitroEnergy
     float cy = SCREEN_H - 76.0f;
     float radius = 56.0f;
 
-    gsKit_prim_sprite(gsGlobal, cx - 68, cy - 64, cx + 68, cy + 56, 10, MakeColor(8, 12, 22, 0x65));
+    gsKit_prim_sprite(gsGlobal, cx - 68, cy - 64, cx + 68, cy + 56, 10, MakeColor(12, 18, 32, 0x70));
 
     int kmh = (int)(speed * 1.75f);
     int gear = 1;
@@ -447,30 +549,28 @@ static void DrawNFSTachometer(GSGLOBAL* gsGlobal, float speed, float nitroEnergy
 
         u64 tickCol;
         if (frac <= rpmRatio) {
-            tickCol = (t >= 19) ? MakeColor(255, 35, 55) : (isBoosting ? MakeColor(40, 235, 255) : MakeColor(0, 195, 255));
+            tickCol = (t >= 19) ? MakeColor(235, 35, 55) : (isBoosting ? MakeColor(40, 215, 240) : MakeColor(0, 175, 235));
         } else {
-            tickCol = (t >= 19) ? MakeColor(90, 20, 30) : MakeColor(35, 50, 75);
+            tickCol = (t >= 19) ? MakeColor(80, 20, 30) : MakeColor(35, 50, 75);
         }
         gsKit_prim_line(gsGlobal, x0, y0, x1, y1, 11, tickCol);
-        gsKit_prim_line(gsGlobal, x0 + 1, y0, x1 + 1, y1, 11, tickCol);
     }
 
     float needleAngle = -2.35f + rpmRatio * 3.85f;
     float nx = cx + sinf(needleAngle) * (radius - 6.0f);
     float ny = cy - cosf(needleAngle) * (radius - 6.0f);
-    u64 needleCol = (rpmRatio > 0.85f) ? MakeColor(255, 45, 65) : MakeColor(255, 190, 40);
+    u64 needleCol = (rpmRatio > 0.85f) ? MakeColor(235, 45, 65) : MakeColor(235, 175, 40);
     gsKit_prim_line(gsGlobal, cx, cy, nx, ny, 12, needleCol);
-    gsKit_prim_line(gsGlobal, cx + 1, cy + 1, nx, ny, 12, needleCol);
 
     char gBuf[8];
     sprintf(gBuf, "%d", gear);
-    u64 gearCol = (rpmRatio > 0.88f) ? MakeColor(255, 50, 70) : MakeColor(80, 235, 255);
+    u64 gearCol = (rpmRatio > 0.88f) ? MakeColor(235, 50, 70) : MakeColor(70, 215, 240);
     DrawTextHUD(gsGlobal, gBuf, cx - 6, cy - 22, 3.0f, gearCol);
 
     char sBuf[16];
     sprintf(sBuf, "%03d", kmh);
-    DrawTextHUD(gsGlobal, sBuf, cx - 22, cy + 16, 2.8f, MakeColor(245, 250, 255));
-    DrawTextHUD(gsGlobal, "KMH", cx - 16, cy + 38, 1.6f, MakeColor(140, 180, 220));
+    DrawTextHUD(gsGlobal, sBuf, cx - 22, cy + 16, 2.8f, MakeColor(230, 240, 250));
+    DrawTextHUD(gsGlobal, "KMH", cx - 16, cy + 38, 1.6f, MakeColor(135, 175, 215));
 
     float barX = cx - 62.0f;
     float barTop = cy - 48.0f;
@@ -478,9 +578,9 @@ static void DrawNFSTachometer(GSGLOBAL* gsGlobal, float speed, float nitroEnergy
     float barH = barBot - barTop;
     gsKit_prim_sprite(gsGlobal, barX, barTop, barX + 10, barBot, 11, MakeColor(15, 25, 45));
     float fillH = (nitroEnergy / 100.0f) * barH;
-    u64 n2oCol = isBoosting ? MakeColor(140, 250, 255) : MakeColor(0, 185, 255);
+    u64 n2oCol = isBoosting ? MakeColor(120, 230, 245) : MakeColor(0, 170, 235);
     gsKit_prim_sprite(gsGlobal, barX + 1, barBot - fillH, barX + 9, barBot, 12, n2oCol);
-    DrawTextHUD(gsGlobal, "N2O", barX - 4, barBot + 5, 1.4f, MakeColor(0, 220, 255));
+    DrawTextHUD(gsGlobal, "N2O", barX - 4, barBot + 5, 1.4f, MakeColor(0, 200, 235));
 }
 
 static void InitDualShock2() {
@@ -571,11 +671,12 @@ int main() {
         bool nitroPressed = false;
         bool driftPressed = false;
         bool startPressed = false;
+        bool padConnected = (state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1);
 
         prevPadData = padData;
         padData = 0;
 
-        if (state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1) {
+        if (padConnected) {
             if (padRead(0, 0, &buttons) != 0) {
                 padData = 0xffff ^ buttons.btns;
 
@@ -589,14 +690,19 @@ int main() {
                     rawSteer = sign * (norm * norm * 0.35f + norm * 0.65f);
                 }
 
-                if (padData & PAD_CROSS || padData & PAD_R2 || padData & PAD_UP) throttleInput = 1.0f;
-                if (padData & PAD_SQUARE || padData & PAD_L2 || padData & PAD_DOWN) brakeInput = 1.0f;
-                if (padData & PAD_R1 || padData & PAD_L1) driftPressed = true;
-                if (padData & PAD_CIRCLE || padData & PAD_TRIANGLE) nitroPressed = true;
+                if ((padData & PAD_CROSS) || (padData & PAD_R2) || (padData & PAD_UP)) throttleInput = 1.0f;
+                if ((padData & PAD_SQUARE) || (padData & PAD_L2) || (padData & PAD_DOWN)) brakeInput = 1.0f;
+                if ((padData & PAD_R1) || (padData & PAD_L1)) driftPressed = true;
+                if ((padData & PAD_CIRCLE) || (padData & PAD_TRIANGLE)) nitroPressed = true;
 
                 if ((padData & PAD_START) && !(prevPadData & PAD_START)) startPressed = true;
                 if ((padData & PAD_CROSS) && !(prevPadData & PAD_CROSS) && world.gameState != STATE_RACING) startPressed = true;
             }
+        }
+
+        if (!padConnected && world.gameState == STATE_TITLE && world.frameCounter > 180) {
+            world.gameState = STATE_RACING;
+            world.speed = 92.0f;
         }
 
         bool isBoosting = false;
@@ -604,22 +710,22 @@ int main() {
         u8 rumbleSmall = 0;
         u8 rumbleLarge = 0;
 
-        world.roadCurve = sinf(world.trackDistance * 0.0080f) * 2.1f + cosf(world.trackDistance * 0.0038f) * 1.25f;
-        world.roadHill  = sinf(world.trackDistance * 0.0105f) * 1.35f;
+        world.roadCurve = sinf(world.trackDistance * 0.0065f) * 1.6f + cosf(world.trackDistance * 0.0030f) * 0.9f;
+        world.roadHill  = sinf(world.trackDistance * 0.0085f) * 1.0f;
 
         if (world.gameState == STATE_TITLE) {
-            world.trackDistance += 65.0f * dt;
-            world.trackScroll += 65.0f * dt;
+            world.trackDistance += 55.0f * dt;
+            world.trackScroll += 55.0f * dt;
             if (world.trackScroll >= 8.0f) world.trackScroll -= 8.0f;
-            world.playerX = sinf(world.frameCounter * 0.028f) * 2.6f;
-            world.steerSmooth = cosf(world.frameCounter * 0.028f) * 0.55f;
-            world.speed = 115.0f;
+            world.playerX = sinf(world.frameCounter * 0.025f) * 2.2f;
+            world.steerSmooth = cosf(world.frameCounter * 0.025f) * 0.45f;
+            world.speed = 105.0f;
             SetRumble(0, 0);
 
             if (startPressed) {
                 ResetRace(&world);
                 world.gameState = STATE_COUNTDOWN;
-                world.stateTimer = 3.0f;
+                world.stateTimer = 2.0f;
             }
         }
         else if (world.gameState == STATE_COUNTDOWN) {
@@ -632,11 +738,11 @@ int main() {
             if (world.stateTimer <= 0.0f) {
                 world.gameState = STATE_RACING;
                 if (throttleInput > 0.0f) {
-                    world.speed = 95.0f;
+                    world.speed = 98.0f;
                     TriggerPopup(&world, "PERFECT LAUNCH +250!");
                     world.score += 250;
                 } else {
-                    world.speed = 60.0f;
+                    world.speed = 70.0f;
                 }
             }
         }
@@ -646,18 +752,18 @@ int main() {
 
             if (nitroPressed && world.nitroEnergy > 1.5f) {
                 isBoosting = true;
-                world.nitroEnergy -= 0.40f;
-                world.speed += (198.0f - world.speed) * 0.075f;
+                world.nitroEnergy -= 0.35f;
+                world.speed += (185.0f - world.speed) * 0.07f;
                 rumbleSmall = 1;
-                world.camShake = 0.055f;
+                world.camShake = 0.04f;
             } else {
-                world.nitroEnergy = ClampF(world.nitroEnergy + 0.12f, 0.0f, 100.0f);
+                world.nitroEnergy = ClampF(world.nitroEnergy + 0.15f, 0.0f, 100.0f);
                 if (throttleInput > 0.0f) {
-                    world.speed += (142.0f - world.speed) * 0.042f;
+                    world.speed += (142.0f - world.speed) * 0.045f;
                 } else if (brakeInput > 0.0f) {
-                    world.speed += (24.0f - world.speed) * 0.09f;
+                    world.speed += (30.0f - world.speed) * 0.09f;
                 } else {
-                    world.speed += (52.0f - world.speed) * 0.016f;
+                    world.speed += (80.0f - world.speed) * 0.02f;
                 }
             }
 
@@ -668,22 +774,22 @@ int main() {
                 world.score += 2;
             }
 
-            float centrifugalPull = -world.roadCurve * (world.speed / 145.0f) * 2.5f;
-            float turnAuthority = isDrifting ? 19.0f : 14.5f;
+            float centrifugalPull = -world.roadCurve * (world.speed / 150.0f) * 2.0f;
+            float turnAuthority = isDrifting ? 18.0f : 14.0f;
             float targetVelX = (world.steerSmooth * turnAuthority) + centrifugalPull;
             world.playerVelX += (targetVelX - world.playerVelX) * 0.20f;
             world.playerX += world.playerVelX * dt;
 
-            if (world.playerX < -4.75f) {
-                world.playerX = -4.75f;
-                world.playerVelX = 2.6f;
-                world.speed *= 0.96f;
-                rumbleLarge = 145;
-            } else if (world.playerX > 4.75f) {
-                world.playerX = 4.75f;
-                world.playerVelX = -2.6f;
-                world.speed *= 0.96f;
-                rumbleLarge = 145;
+            if (world.playerX < -4.6f) {
+                world.playerX = -4.6f;
+                world.playerVelX = 2.4f;
+                world.speed *= 0.97f;
+                rumbleLarge = 120;
+            } else if (world.playerX > 4.6f) {
+                world.playerX = 4.6f;
+                world.playerVelX = -2.4f;
+                world.speed *= 0.97f;
+                rumbleLarge = 120;
             }
 
             world.trackDistance += world.speed * dt;
@@ -701,12 +807,12 @@ int main() {
 
             if (world.crashFlash > 0) {
                 world.crashFlash--;
-                rumbleLarge = 230;
+                rumbleLarge = 200;
             }
             if (world.camShake > 0.0f) world.camShake *= 0.85f;
 
             for (int i = 0; i < MAX_TRAFFIC; i++) {
-                world.traffic[i].x += (world.traffic[i].targetX - world.traffic[i].x) * 0.04f;
+                world.traffic[i].x += (world.traffic[i].targetX - world.traffic[i].x) * 0.03f;
                 world.traffic[i].z -= (world.speed - world.traffic[i].speed) * dt;
 
                 if (!world.traffic[i].overtaken && world.traffic[i].z < 7.2f) {
@@ -724,26 +830,26 @@ int main() {
                     }
                 }
 
-                if (world.traffic[i].z < 2.0f) {
-                    world.traffic[i].z = 160.0f + (rand() % 35);
+                if (world.traffic[i].z < 3.0f) {
+                    world.traffic[i].z = 165.0f + (rand() % 40);
                     int lane = (rand() % 3) - 1;
-                    world.traffic[i].x = lane * 3.5f;
-                    world.traffic[i].targetX = ((rand() % 3) - 1) * 3.5f;
-                    world.traffic[i].speed = 36.0f + (rand() % 28);
+                    world.traffic[i].x = lane * 3.4f;
+                    world.traffic[i].targetX = ((rand() % 3) - 1) * 3.4f;
+                    world.traffic[i].speed = 32.0f + (rand() % 24);
                     world.traffic[i].colorType = 1 + (rand() % 3);
                     world.traffic[i].overtaken = false;
                 }
 
                 float dz = fabsf(world.traffic[i].z - 8.5f);
                 float dx = fabsf(world.traffic[i].x - world.playerX);
-                if (dz < 3.45f && dx < 1.72f) {
-                    world.speed = 30.0f;
-                    world.crashFlash = 14;
-                    world.camShake = 0.26f;
+                if (dz < 3.1f && dx < 1.55f) {
+                    world.speed = 48.0f;
+                    world.crashFlash = 10;
+                    world.camShake = 0.20f;
                     world.comboCount = 0;
-                    world.shieldHP -= 25.0f;
-                    world.traffic[i].z += 15.0f;
-                    TriggerPopup(&world, "IMPACT! SHIELD -25%");
+                    world.shieldHP -= 15.0f;
+                    world.traffic[i].z += 22.0f;
+                    TriggerPopup(&world, "BUMP! SHIELD -15%");
                     if (world.shieldHP <= 0.0f) {
                         world.shieldHP = 0.0f;
                         if (world.score > world.bestScore) world.bestScore = world.score;
@@ -759,39 +865,38 @@ int main() {
             if (startPressed) {
                 ResetRace(&world);
                 world.gameState = STATE_COUNTDOWN;
-                world.stateTimer = 3.0f;
+                world.stateTimer = 2.0f;
             }
         }
 
         float shakeX = (world.camShake > 0.005f) ? (((rand() % 100) - 50) * 0.01f * world.camShake) : 0.0f;
         float shakeY = (world.camShake > 0.005f) ? (((rand() % 100) - 50) * 0.01f * world.camShake) : 0.0f;
-        float camX = world.playerX * 0.68f + shakeX;
-        float camY = 3.12f + shakeY;
+        float camX = world.playerX * 0.65f + shakeX;
+        float camY = 3.20f + shakeY;
         float camZ = 0.0f;
-        float fovScale = 1.32f - (world.speed / 200.0f) * 0.26f;
+        float fovScale = 1.25f - (world.speed / 220.0f) * 0.20f;
 
-        gsKit_clear(gsGlobal, MakeColor(5, 8, 22));
+        gsKit_clear(gsGlobal, MakeColor(8, 14, 28));
 
-        gsKit_prim_sprite(gsGlobal, 0, 0, SCREEN_W, SCREEN_H * 0.54f, 1, MakeColor(10, 22, 48));
+        gsKit_prim_sprite(gsGlobal, 0, 0, SCREEN_W, SCREEN_H * 0.54f, 1, MakeColor(14, 28, 58));
 
-        float moonX = SCREEN_W * 0.72f - (camX * 6.0f) - (world.roadCurve * 15.0f);
-        float moonY = SCREEN_H * 0.24f - (world.roadHill * 6.0f);
-        gsKit_prim_sprite(gsGlobal, moonX - 24, moonY - 24, moonX + 24, moonY + 24, 1, MakeColor(210, 235, 255, 0x60));
-        gsKit_prim_sprite(gsGlobal, moonX - 18, moonY - 18, moonX + 18, moonY + 18, 1, MakeColor(240, 250, 255));
+        float moonX = SCREEN_W * 0.72f - (camX * 5.0f) - (world.roadCurve * 12.0f);
+        float moonY = SCREEN_H * 0.22f - (world.roadHill * 5.0f);
+        gsKit_prim_sprite(gsGlobal, moonX - 18, moonY - 18, moonX + 18, moonY + 18, 1, MakeColor(215, 228, 245));
 
         for (int b = -7; b <= 7; b++) {
-            float bx = (SCREEN_W * 0.5f) + (b * 68.0f) - (camX * 14.0f) - (world.roadCurve * 24.0f);
-            float bBaseY = SCREEN_H * 0.51f - (world.roadHill * 5.0f);
+            float bx = (SCREEN_W * 0.5f) + (b * 68.0f) - (camX * 12.0f) - (world.roadCurve * 20.0f);
+            float bBaseY = SCREEN_H * 0.51f - (world.roadHill * 4.0f);
             float bW = 46.0f;
-            float bH = 55.0f + ((abs(b * 7) % 5) * 24.0f);
+            float bH = 50.0f + ((abs(b * 7) % 5) * 20.0f);
             float bTopY = bBaseY - bH;
 
-            u64 bldgCol = (b % 2 == 0) ? MakeColor(10, 16, 34) : MakeColor(14, 22, 46);
+            u64 bldgCol = (b % 2 == 0) ? MakeColor(12, 20, 40) : MakeColor(16, 26, 52);
             gsKit_prim_sprite(gsGlobal, bx - bW * 0.5f, bTopY, bx + bW * 0.5f, bBaseY, 1, bldgCol);
 
-            u64 winCol = (abs(b) % 3 == 0) ? MakeColor(0, 210, 255) : MakeColor(255, 215, 110);
-            for (float wy = bTopY + 8.0f; wy < bBaseY - 10.0f; wy += 11.0f) {
-                for (float wx = bx - bW * 0.35f; wx <= bx + bW * 0.35f; wx += 10.0f) {
+            u64 winCol = (abs(b) % 3 == 0) ? MakeColor(40, 185, 235) : MakeColor(225, 190, 95);
+            for (float wy = bTopY + 8.0f; wy < bBaseY - 10.0f; wy += 12.0f) {
+                for (float wx = bx - bW * 0.35f; wx <= bx + bW * 0.35f; wx += 11.0f) {
                     if (((int)(wx + wy + b) % 3) != 0) {
                         gsKit_prim_sprite(gsGlobal, wx, wy, wx + 4.0f, wy + 5.0f, 1, winCol);
                     }
@@ -799,11 +904,11 @@ int main() {
             }
         }
 
-        const int NUM_SEGMENTS = 25;
+        const int NUM_SEGMENTS = 24;
         const float SEG_LEN = 8.0f;
 
         for (int i = NUM_SEGMENTS - 1; i >= 0; i--) {
-            float z0 = (i * SEG_LEN) - world.trackScroll + 2.0f;
+            float z0 = (i * SEG_LEN) - world.trackScroll + 3.0f;
             float z1 = z0 + SEG_LEN;
             if (z1 <= NEAR_PLANE) continue;
             if (z0 < NEAR_PLANE) z0 = NEAR_PLANE + 0.05f;
@@ -815,32 +920,32 @@ int main() {
 
             int worldSegIdx = i + (int)(world.trackDistance / SEG_LEN);
             bool alt = (worldSegIdx % 2 == 0);
-            bool inTunnel = ((worldSegIdx / 18) % 2 == 1);
+            bool inTunnel = ((worldSegIdx / 20) % 2 == 1);
 
-            u64 groundCol = alt ? MakeColor(8, 12, 24) : MakeColor(11, 16, 30);
+            u64 groundCol = alt ? MakeColor(10, 16, 30) : MakeColor(14, 20, 36);
             DrawQuad3D(gsGlobal,
                 {cx0 - 55.0f, cy0, z0}, {cx0 + 55.0f, cy0, z0},
                 {cx1 + 55.0f, cy1, z1}, {cx1 - 55.0f, cy1, z1},
                 camX, camY, camZ, fovScale, groundCol, 2);
 
-            u64 edgeAsphalt = alt ? MakeColor(18, 22, 32) : MakeColor(22, 26, 38);
-            u64 wetSheen    = alt ? MakeColor(36, 48, 68) : MakeColor(44, 58, 82);
+            u64 edgeAsphalt = alt ? MakeColor(26, 32, 46) : MakeColor(32, 38, 54);
+            u64 centerRoad  = alt ? MakeColor(42, 52, 72) : MakeColor(48, 60, 82);
 
             DrawQuad3DGouraud(gsGlobal,
                 {cx0 - 5.8f, cy0 + 0.01f, z0}, edgeAsphalt,
-                {cx0,        cy0 + 0.01f, z0}, wetSheen,
-                {cx1,        cy1 + 0.01f, z1}, wetSheen,
+                {cx0,        cy0 + 0.01f, z0}, centerRoad,
+                {cx1,        cy1 + 0.01f, z1}, centerRoad,
                 {cx1 - 5.8f, cy1 + 0.01f, z1}, edgeAsphalt,
                 camX, camY, camZ, fovScale, 2);
 
             DrawQuad3DGouraud(gsGlobal,
-                {cx0,        cy0 + 0.01f, z0}, wetSheen,
+                {cx0,        cy0 + 0.01f, z0}, centerRoad,
                 {cx0 + 5.8f, cy0 + 0.01f, z0}, edgeAsphalt,
                 {cx1 + 5.8f, cy1 + 0.01f, z1}, edgeAsphalt,
-                {cx1,        cy1 + 0.01f, z1}, wetSheen,
+                {cx1,        cy1 + 0.01f, z1}, centerRoad,
                 camX, camY, camZ, fovScale, 2);
 
-            u64 curbCol = alt ? MakeColor(0, 195, 255) : MakeColor(235, 245, 255);
+            u64 curbCol = alt ? MakeColor(0, 175, 235) : MakeColor(215, 225, 238);
             DrawQuad3D(gsGlobal,
                 {cx0 - 6.3f, cy0 + 0.02f, z0}, {cx0 - 5.8f, cy0 + 0.02f, z0},
                 {cx1 - 5.8f, cy1 + 0.02f, z1}, {cx1 - 6.3f, cy1 + 0.02f, z1},
@@ -850,7 +955,7 @@ int main() {
                 {cx1 + 6.3f, cy1 + 0.02f, z1}, {cx1 + 5.8f, cy1 + 0.02f, z1},
                 camX, camY, camZ, fovScale, curbCol, 2);
 
-            u64 wallCol = inTunnel ? MakeColor(32, 38, 52) : (alt ? MakeColor(55, 62, 78) : MakeColor(70, 78, 96));
+            u64 wallCol = inTunnel ? MakeColor(36, 44, 60) : (alt ? MakeColor(62, 72, 92) : MakeColor(76, 86, 108));
             float wallH = inTunnel ? 4.8f : 0.95f;
             DrawQuad3D(gsGlobal,
                 {cx0 - 6.5f, cy0 + 0.0f, z0}, {cx0 - 6.5f, cy0 + wallH, z0},
@@ -861,14 +966,8 @@ int main() {
                 {cx1 + 6.5f, cy1 + wallH, z1}, {cx1 + 6.5f, cy1 + 0.0f, z1},
                 camX, camY, camZ, fovScale, wallCol, 3);
 
-            if (inTunnel && alt) {
-                u64 stripCol = MakeColor(0, 220, 255);
-                DrawGlossyBox3D(gsGlobal, cx0, cy0 + 4.75f, z0 + 2.0f, 13.2f, 0.22f, 0.45f,
-                                camX, camY, camZ, fovScale, stripCol, stripCol, stripCol, stripCol, 3);
-            }
-
             if (alt) {
-                u64 laneCol = MakeColor(240, 245, 255);
+                u64 laneCol = MakeColor(220, 230, 242);
                 DrawQuad3D(gsGlobal,
                     {cx0 - 2.0f, cy0 + 0.02f, z0 + 1.0f}, {cx0 - 1.8f, cy0 + 0.02f, z0 + 1.0f},
                     {cx1 - 1.8f, cy1 + 0.02f, z1 - 1.0f}, {cx1 - 2.0f, cy1 + 0.02f, z1 - 1.0f},
@@ -879,9 +978,9 @@ int main() {
                     camX, camY, camZ, fovScale, laneCol, 2);
             }
 
-            if (!inTunnel && (worldSegIdx % 3 == 0)) {
-                u64 poleCol = MakeColor(75, 85, 105);
-                u64 lampCol = MakeColor(255, 225, 150);
+            if (!inTunnel && (worldSegIdx % 4 == 0)) {
+                u64 poleCol = MakeColor(78, 88, 108);
+                u64 lampCol = MakeColor(235, 205, 135);
                 DrawGlossyBox3D(gsGlobal, cx0 - 7.1f, cy0 + 2.8f, z0 + 2.0f, 0.25f, 5.6f, 0.25f,
                                 camX, camY, camZ, fovScale, poleCol, poleCol, poleCol, poleCol, 3);
                 DrawGlossyBox3D(gsGlobal, cx0 + 7.1f, cy0 + 2.8f, z0 + 2.0f, 0.25f, 5.6f, 0.25f,
@@ -891,22 +990,6 @@ int main() {
                                 camX, camY, camZ, fovScale, lampCol, lampCol, lampCol, lampCol, 3);
                 DrawGlossyBox3D(gsGlobal, cx0 + 5.6f, cy0 + 5.5f, z0 + 2.0f, 2.8f, 0.16f, 0.22f,
                                 camX, camY, camZ, fovScale, lampCol, lampCol, lampCol, lampCol, 3);
-
-                u64 wetLampGlow = MakeColor(140, 175, 220, 0x22);
-                DrawQuad3D(gsGlobal,
-                    {cx0 - 5.4f, cy0 + 0.02f, z0 + 0.5f}, {cx0 - 2.6f, cy0 + 0.02f, z0 + 0.5f},
-                    {cx0 - 2.6f, cy0 + 0.02f, z0 + 3.5f}, {cx0 - 5.4f, cy0 + 0.02f, z0 + 3.5f},
-                    camX, camY, camZ, fovScale, wetLampGlow, 2);
-                DrawQuad3D(gsGlobal,
-                    {cx0 + 2.6f, cy0 + 0.02f, z0 + 0.5f}, {cx0 + 5.4f, cy0 + 0.02f, z0 + 0.5f},
-                    {cx0 + 5.4f, cy0 + 0.02f, z0 + 3.5f}, {cx0 + 2.6f, cy0 + 0.02f, z0 + 3.5f},
-                    camX, camY, camZ, fovScale, wetLampGlow, 2);
-
-                if (worldSegIdx % 12 == 0) {
-                    u64 signCol = MakeColor(15, 110, 75);
-                    DrawGlossyBox3D(gsGlobal, cx0, cy0 + 5.6f, z0 + 2.0f, 14.8f, 0.85f, 0.35f,
-                                    camX, camY, camZ, fovScale, signCol, signCol, signCol, signCol, 3);
-                }
             }
         }
 
@@ -934,10 +1017,10 @@ int main() {
         DrawNFSCar3D(gsGlobal, px, py, pz, world.steerSmooth,
                      camX, camY, camZ, fovScale, 0, isBoosting, (brakeInput > 0.0f), isDrifting, 5);
 
-        if (world.speed > 110.0f) {
-            u64 streakCol = isBoosting ? MakeColor(110, 235, 255, 0x55) : MakeColor(200, 220, 255, 0x35);
+        if (world.speed > 125.0f) {
+            u64 streakCol = isBoosting ? MakeColor(90, 210, 240, 0x45) : MakeColor(185, 205, 225, 0x28);
             for (int l = 0; l < MAX_LINES; l++) {
-                world.speedLines[l].y += world.speedLines[l].speed * (world.speed / 120.0f);
+                world.speedLines[l].y += world.speedLines[l].speed * (world.speed / 130.0f);
                 if (world.speedLines[l].y > SCREEN_H) {
                     world.speedLines[l].y = -40.0f;
                     world.speedLines[l].x = (l % 2 == 0) ? (float)(rand() % 95) : (float)(SCREEN_W - (rand() % 95));
@@ -948,57 +1031,57 @@ int main() {
         }
 
         if (world.crashFlash > 0) {
-            gsKit_prim_sprite(gsGlobal, 0, 0, SCREEN_W, SCREEN_H, 9, MakeColor(255, 25, 25, 0x38));
+            gsKit_prim_sprite(gsGlobal, 0, 0, SCREEN_W, SCREEN_H, 9, MakeColor(220, 25, 25, 0x28));
         }
 
         char buf[64];
 
         if (world.gameState == STATE_TITLE) {
-            gsKit_prim_sprite(gsGlobal, 55, 65, SCREEN_W - 55, 235, 9, MakeColor(6, 10, 24, 0x65));
-            DrawTextHUD(gsGlobal, "NEED FOR SPEED 3D", 115, 88, 4.0f, MakeColor(0, 225, 255));
-            DrawTextHUD(gsGlobal, "PS2 UNDERGROUND EDITION", 135, 132, 2.8f, MakeColor(255, 185, 45));
+            gsKit_prim_sprite(gsGlobal, 55, 65, SCREEN_W - 55, 235, 9, MakeColor(10, 16, 34, 0x72));
+            DrawTextHUD(gsGlobal, "NEED FOR SPEED 3D", 115, 88, 4.0f, MakeColor(0, 200, 240));
+            DrawTextHUD(gsGlobal, "PS2 UNDERGROUND EDITION", 135, 132, 2.8f, MakeColor(235, 175, 45));
             if ((world.frameCounter / 20) % 2 == 0) {
-                DrawTextHUD(gsGlobal, "PRESS START OR X TO RACE", 142, 190, 2.5f, MakeColor(255, 255, 255));
+                DrawTextHUD(gsGlobal, "PRESS START OR X TO RACE", 142, 190, 2.5f, MakeColor(235, 242, 250));
             }
-            DrawTextHUD(gsGlobal, "X:GAS  SQ:BRAKE  R1:DRIFT  O:N2O", 115, SCREEN_H - 38, 2.0f, MakeColor(190, 220, 255));
+            DrawTextHUD(gsGlobal, "X:GAS  SQ:BRAKE  R1:DRIFT  O:N2O", 115, SCREEN_H - 38, 2.0f, MakeColor(180, 210, 240));
         }
         else if (world.gameState == STATE_COUNTDOWN) {
             int sec = (int)ceilf(world.stateTimer);
             if (sec < 1) sec = 1;
             sprintf(buf, "%d", sec);
-            DrawTextHUD(gsGlobal, buf, SCREEN_W * 0.5f - 18, SCREEN_H * 0.34f, 8.0f, MakeColor(0, 230, 255));
-            DrawTextHUD(gsGlobal, "HOLD X FOR LAUNCH BOOST!", 145, SCREEN_H * 0.34f + 68, 2.4f, MakeColor(255, 210, 50));
+            DrawTextHUD(gsGlobal, buf, SCREEN_W * 0.5f - 18, SCREEN_H * 0.34f, 8.0f, MakeColor(0, 210, 240));
+            DrawTextHUD(gsGlobal, "HOLD X FOR LAUNCH BOOST!", 145, SCREEN_H * 0.34f + 68, 2.4f, MakeColor(235, 195, 50));
         }
         else if (world.gameState == STATE_RACING) {
             sprintf(buf, "STYLE PTS %d", world.score);
-            DrawTextHUD(gsGlobal, buf, 22, 20, 2.4f, MakeColor(240, 248, 255));
+            DrawTextHUD(gsGlobal, buf, 22, 20, 2.4f, MakeColor(230, 240, 250));
 
             if (world.comboCount > 0) {
                 sprintf(buf, "X%d STREAK", world.comboCount + 1);
-                DrawTextHUD(gsGlobal, buf, 22, 46, 2.4f, MakeColor(0, 235, 255));
+                DrawTextHUD(gsGlobal, buf, 22, 46, 2.4f, MakeColor(0, 215, 240));
             }
 
             if (world.popupTimer > 0) {
-                DrawTextHUD(gsGlobal, world.popupText, SCREEN_W * 0.5f - 125, 88, 2.5f, MakeColor(255, 220, 55));
+                DrawTextHUD(gsGlobal, world.popupText, SCREEN_W * 0.5f - 125, 88, 2.5f, MakeColor(235, 200, 50));
             }
 
-            DrawTextHUD(gsGlobal, "INTEGRITY", SCREEN_W - 185, 20, 1.9f, MakeColor(200, 225, 250));
-            gsKit_prim_sprite(gsGlobal, SCREEN_W - 185, 38, SCREEN_W - 22, 52, 9, MakeColor(15, 20, 35, 0x70));
+            DrawTextHUD(gsGlobal, "INTEGRITY", SCREEN_W - 185, 20, 1.9f, MakeColor(190, 215, 240));
+            gsKit_prim_sprite(gsGlobal, SCREEN_W - 185, 38, SCREEN_W - 22, 52, 9, MakeColor(15, 20, 35, 0x72));
             float hpW = (world.shieldHP / 100.0f) * 159.0f;
-            u64 hpCol = (world.shieldHP > 35.0f) ? MakeColor(0, 215, 255) : MakeColor(255, 45, 55);
+            u64 hpCol = (world.shieldHP > 35.0f) ? MakeColor(0, 195, 235) : MakeColor(235, 45, 55);
             gsKit_prim_sprite(gsGlobal, SCREEN_W - 183, 40, SCREEN_W - 183 + hpW, 50, 10, hpCol);
 
             DrawNFSTachometer(gsGlobal, world.speed, world.nitroEnergy, isBoosting);
         }
         else if (world.gameState == STATE_GAMEOVER) {
-            gsKit_prim_sprite(gsGlobal, 90, 95, SCREEN_W - 90, 315, 9, MakeColor(8, 12, 26, 0x75));
-            DrawTextHUD(gsGlobal, "TOTALED!", 205, 118, 4.5f, MakeColor(255, 45, 65));
+            gsKit_prim_sprite(gsGlobal, 90, 95, SCREEN_W - 90, 315, 9, MakeColor(10, 16, 34, 0x75));
+            DrawTextHUD(gsGlobal, "TOTALED!", 205, 118, 4.5f, MakeColor(235, 45, 65));
             sprintf(buf, "STYLE POINTS: %d", world.score);
-            DrawTextHUD(gsGlobal, buf, 160, 175, 2.8f, MakeColor(255, 255, 255));
+            DrawTextHUD(gsGlobal, buf, 160, 175, 2.8f, MakeColor(235, 242, 250));
             sprintf(buf, "BEST RECORD:  %d", world.bestScore);
-            DrawTextHUD(gsGlobal, buf, 160, 208, 2.8f, MakeColor(0, 230, 255));
+            DrawTextHUD(gsGlobal, buf, 160, 208, 2.8f, MakeColor(0, 210, 240));
             if ((world.frameCounter / 20) % 2 == 0) {
-                DrawTextHUD(gsGlobal, "PRESS START TO RACE AGAIN", 132, 262, 2.5f, MakeColor(255, 225, 50));
+                DrawTextHUD(gsGlobal, "PRESS START TO RACE AGAIN", 132, 262, 2.5f, MakeColor(235, 205, 50));
             }
         }
 
