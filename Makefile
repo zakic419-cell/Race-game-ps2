@@ -4,7 +4,8 @@ EE_OBJS = main.o
 
 EE_INCS += -I$(PS2SDK)/ee/include -I$(PS2SDK)/common/include -I$(PS2SDK)/ports/include
 EE_LDFLAGS += -L$(PS2SDK)/ee/lib -L$(PS2SDK)/ports/lib
-EE_LIBS = -lgskit -ldmakit -lpad -lpatches -lm -lstdc++
+EE_LIBS = -L$(PS2DEV)/gsKit/lib -lgskit -lpad -lpatches -lm -lstdc++
+
 
 EE_CXXFLAGS += -O2 -Wall -fno-exceptions -fno-rtti
 
