@@ -24,7 +24,7 @@ jobs:
           export GSKIT="$PS2DEV/gsKit"
           export PATH="$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin:$PATH"
 
-          apk add --no-cache make build-base git bash
+          apk add --no-cache make cmake build-base git bash
 
           if [ ! -f "$PS2SDK/ports/include/gsKit.h" ]; then
             echo "=== Installing gsKit into $PS2SDK ==="
@@ -34,7 +34,6 @@ jobs:
             make -C /tmp/gsKit install
           fi
 
-          find "$PS2DEV" -name "gsKit.h" || true
           make clean
           make
 
