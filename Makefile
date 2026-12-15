@@ -8,6 +8,8 @@ EE_LDFLAGS += -L$(PS2DEV)/gsKit/lib -L$(PS2DEV)/gsKit/ee/gs/lib -L$(PS2DEV)/gsKi
 EE_LIBS += -lgskit -ldmakit -lpad -lpatches -lm -lstdc++
 
 all: $(EE_BIN)
+	@ls -lh $(EE_BIN) || ls -lh *.elf || true
+	@pwd && ls -la
 
 clean:
 	rm -f $(EE_BIN) $(EE_OBJS)
