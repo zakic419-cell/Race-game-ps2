@@ -1,0 +1,30 @@
+name: Build NFS PS2 3D v4 ELF
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ps2-elf:
+    runs-on: ubuntu-latest
+    container:
+      image: ps2dev/ps2dev:latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Compile PS2 Project
+        run: |
+          make clean
+          make
+
+      - name: Upload Compiled .ELF Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfs_ps2_3d_v4_elf
+          path: "*.elf"
+          
