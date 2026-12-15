@@ -19,6 +19,10 @@ jobs:
 
       - name: Compile PS2 Project
         run: |
+          export PATH="/usr/local/ps2dev/bin:/usr/local/ps2dev/ee/bin:/usr/local/ps2dev/iop/bin:/usr/local/ps2dev/dvp/bin:$PATH"
+          if ! command -v make >/dev/null 2>&1; then
+            apt-get update && apt-get install -y --no-install-recommends make
+          fi
           make clean
           make
 
@@ -27,4 +31,3 @@ jobs:
         with:
           name: nfs_ps2_3d_v4_elf
           path: "*.elf"
-          
